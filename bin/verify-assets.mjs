@@ -24,7 +24,7 @@ const PAIRS = [
 	{
 		source: 'assets/css/fancybox.css',
 		minified: 'assets/css/fancybox.min.css',
-		build: ( src, out ) => [ 'cleancss', [ '-O2', '-o', out, src ] ],
+		build: ( src, out ) => [ process.execPath, [ 'bin/minify-css.mjs', src, out ] ],
 	},
 ];
 
@@ -37,9 +37,11 @@ try {
 		const [ cmd, args ] = pair.build( pair.source, out );
 
 		try {
-			execFileSync( join( 'node_modules', '.bin', cmd ), args, { stdio: 'pipe' } );
+			// A bare name is a package binary; an absolute path (node itself) runs as is.
+			const bin = cmd.startsWith( '/' ) || /^[A-Za-z]:/.test( cmd ) ? cmd : join( 'node_modules', '.bin', cmd );
+			execFileSync( bin, args, { stdio: 'pipe' } );
 		} catch ( e ) {
-			console.error( `  ERROR  ${ pair.minified } — could not run ${ cmd }. Did you run \`npm install\`?` );
+			console.error( `  ERROR  ${ pair.minified } — could not build it. Did you run \`npm install\`?` );
 			failed++;
 			continue;
 		}

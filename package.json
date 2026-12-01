@@ -11,11 +11,11 @@
     "url": "https://github.com/ColorlibHQ/fancybox-for-wordpress.git"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "scripts": {
     "build:js": "terser assets/js/jquery.fancybox.js --compress --mangle --comments \"/^!|licen[cs]e|fancyBox v/i\" -o assets/js/jquery.fancybox.min.js",
-    "build:css": "cleancss -O2 -o assets/css/fancybox.min.css assets/css/fancybox.css",
+    "build:css": "node bin/minify-css.mjs assets/css/fancybox.css assets/css/fancybox.min.css",
     "build:assets": "npm run build:js && npm run build:css",
     "verify:assets": "node bin/verify-assets.mjs",
     "i18n:pot": "wp i18n make-pot . languages/fancybox-for-wordpress.pot --slug=fancybox-for-wordpress --domain=fancybox-for-wordpress --exclude=assets/js/jquery.fancybox.js,assets/js/jquery.fancybox.min.js,assets/js/purify.js,assets/js/purify.min.js,bin --headers='{\"Report-Msgid-Bugs-To\":\"https://wordpress.org/support/plugin/fancybox-for-wordpress/\",\"Last-Translator\":\"\",\"Language-Team\":\"\"}'",
@@ -28,7 +28,7 @@
     "release:check": "npm run verify:assets && npm run lint:php && npm run package"
   },
   "devDependencies": {
-    "clean-css-cli": "^5.6.3",
-    "terser": "^5.44.0"
+    "clean-css": "^5.3.3",
+    "terser": "^5.51.4"
   }
 }

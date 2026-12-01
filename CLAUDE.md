@@ -113,7 +113,7 @@ Minified files ship by default; `SCRIPT_DEBUG` switches to the readable sources 
 | Source | Minified | Regenerate with |
 | --- | --- | --- |
 | `assets/js/jquery.fancybox.js` | `jquery.fancybox.min.js` | `npx terser@5 <src> --compress --mangle --comments '/^!\|licen[cs]e\|fancyBox v/i' -o <out>` |
-| `assets/css/fancybox.css` | `fancybox.min.css` | `npx clean-css-cli@5 -O2 -o <out> <src>` |
+| `assets/css/fancybox.css` | `fancybox.min.css` | `node bin/minify-css.mjs <src> <out>` (the clean-css library at level 2, byte-identical to `cleancss -O2`) |
 | `assets/js/purify.js` | `purify.min.js` | ship both dist files from `npm pack dompurify@<version>`, stripping the `sourceMappingURL` comments |
 
 After minifying, verify the namespace survived and the selector counts match:
