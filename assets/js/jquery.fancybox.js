@@ -37,7 +37,9 @@
   // Links can be written by people who are not trusted to run scripts: comment
   // authors control `href`, and post authors also control `data-*` attributes.
   // Anything read from an element is treated as untrusted. Options passed to the
-  // JavaScript API come from the site's own code and are left alone.
+  // JavaScript API come from the site's own code and are left alone - including a
+  // `src` given to `.fancyboxforwp({ src: ... })` on an element, whose HTML, Ajax
+  // or inline content is then as trusted as `$.fancyboxforwp.open({ src: ... })`.
 
   // The only options an element may set, and the value types each one accepts.
   // Everything else is dropped, notably templates (`baseTpl`, `errorTpl`, `btnTpl`,
@@ -783,12 +785,18 @@
           obj.untrusted = true;
           obj.src = self.opts.src || opts.src || $item.attr("href");
 
+          // Captions and every other value read from the element stay untrusted, but
+          // the content is only as untrusted as its source: a `src` from the options
+          // passed in JavaScript is the site's own, one from `data-src` or `href` is
+          // not. Without this, a site's own login form opened this way lost its fields.
+          obj.untrustedContent = !self.opts.src;
+
           // Assume that simple syntax is used, for example:
           //   `$.fancyboxforwp.open( $("#test"), {} );`
           if (!obj.type && !obj.src) {
             obj.type = "inline";
             obj.src = item;
-          } else if ($.type(obj.src) === "string" && opts.type !== "html" && opts.type !== "inline" && obj.src.charAt(0) !== "#" && !isSafeUrl(obj.src)) {
+          } else if (obj.untrustedContent && $.type(obj.src) === "string" && opts.type !== "html" && opts.type !== "inline" && obj.src.charAt(0) !== "#" && !isSafeUrl(obj.src)) {
             // `javascript:` and friends. An unknown type renders the error slide.
             obj.type = "blocked";
             obj.src = "";
@@ -1820,7 +1828,7 @@
           break;
 
         case "html":
-          self.setContent(slide, slide.untrusted ? sanitizeHtml(slide.src) : slide.src || slide.content);
+          self.setContent(slide, slide.untrustedContent ? sanitizeHtml(slide.src) : slide.src || slide.content);
 
           break;
 
@@ -1859,14 +1867,14 @@
           self.showLoading(slide);
 
           ajaxLoad = $.ajax(
-            $.extend({}, slide.opts.ajax.settings, slide.untrusted ? {
+            $.extend({}, slide.opts.ajax.settings, slide.untrustedContent ? {
               // Otherwise jQuery runs the response if it is served as JavaScript
               dataType: "html"
             } : {}, {
               url: slide.src,
               success: function (data, textStatus) {
                 if (textStatus === "success") {
-                  self.setContent(slide, slide.untrusted ? sanitizeHtml(data) : data);
+                  self.setContent(slide, slide.untrustedContent ? sanitizeHtml(data) : data);
                 }
               },
               error: function (jqXHR, textStatus) {
@@ -1896,7 +1904,7 @@
     // markup it is handed, so a target taken from an element may only be a selector.
 
     getInlineContent: function (slide) {
-      if (!slide.untrusted || $.type(slide.src) !== "string") {
+      if (!slide.untrustedContent || $.type(slide.src) !== "string") {
         return $(slide.src);
       }
 
