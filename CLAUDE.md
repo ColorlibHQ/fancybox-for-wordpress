@@ -16,7 +16,7 @@ npm run verify:assets    # fail if a .min file is stale — this is what CI enfo
 npm run i18n             # regenerate .pot, .mo and .l10n.php (needs wp-cli on PATH)
 npm run package          # build build/fancybox-for-wordpress-<version>.zip
 npm run release:check    # verify:assets + composer lint + package
-composer phpcs           # escaping, sanitisation, nonces, i18n, PHP 7.4–8.5 compatibility
+composer phpcs           # escaping, sanitisation, nonces, i18n, PHP 7.4+ compatibility
 composer lint            # php -l across every file
 ```
 
@@ -30,6 +30,8 @@ Two guards worth knowing about, because both encode mistakes that actually happe
 ### Releasing
 
 Push a version tag and `.github/workflows/deploy.yml` publishes that commit to WordPress.org SVN. It needs the `SVN_USERNAME` / `SVN_PASSWORD` repository secrets. **Do not release by hand** — 3.3.7 shipped to WordPress.org and was never committed to git, and 3.4.1 shipped while `master` still said 3.4.0. Releasing from a tag makes git the source of truth and removes the step where that drift occurred.
+
+PHP cross-version checks use **PHPCompatibility 10 (alpha)**. The stable 9.3.5 knows nothing after PHP 7.4, so it passed a PHP 8.1 behaviour change (`html_entity_decode()` default flags) that 10 caught. Move to 10.0 stable when it ships; the `@alpha` flags in `composer.json` are the only reason the alpha resolves. PHP_CodeSniffer stays on 3.x until WPCS supports 4.
 
 `phpcs.xml.dist` deliberately runs a **subset** of the WordPress standard. The full `WordPress` ruleset reports 293 violations here, all of them whitespace, array alignment or missing docblocks, and zero security/i18n/compatibility problems. The rules kept are the ones that catch real defects; see the file's own `<description>` for how to adopt full formatting later.
 
