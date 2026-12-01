@@ -1,0 +1,67 @@
+name: WordPress.org matches git
+
+# Daily: the version WordPress.org serves must have a git tag, and both its
+# WordPress.org download and its GitHub release zip must contain exactly what that
+# tag builds. Releases reach SVN by hand, which is where 3.3.7 (never committed to
+# git) and 3.4.1 (shipped while master said 3.4.0) drifted. A readme-only SVN edit,
+# such as bumping "Tested up to", also fails this until it is committed to git and
+# the release is re-tagged.
+
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to check (default: the one WordPress.org serves)'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Published release matches its tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find the version to check
+        id: version
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          VERSION="$REQUESTED"
+          if [ -z "$VERSION" ]; then
+            VERSION=$(curl -fsS https://api.wordpress.org/plugins/info/1.0/fancybox-for-wordpress.json | jq -r .version)
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Not a version number: '$VERSION'"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # The checker comes from master so an older tag is judged by the current rules.
+      - uses: actions/checkout@v7
+        with:
+          path: tools
+          sparse-checkout: bin/verify-release.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Check out the release tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if ! git clone --quiet --depth 1 --branch "$VERSION" "https://github.com/${GITHUB_REPOSITORY}.git" release; then
+            echo "::error::WordPress.org serves $VERSION, but git has no $VERSION tag."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - name: Compare WordPress.org and the GitHub release with the tag
+        working-directory: release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node ../tools/bin/verify-release.mjs "$VERSION"

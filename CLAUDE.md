@@ -16,6 +16,7 @@ npm run verify:assets    # fail if a .min file is stale — this is what CI enfo
 npm run i18n             # regenerate .pot, .mo and .l10n.php (needs wp-cli on PATH)
 npm run package          # build build/fancybox-for-wordpress-<version>.zip
 npm run release:check    # verify:assets + composer lint + package
+npm run verify:release   # from a tag checkout: WordPress.org zip and GitHub release asset == the tag's build
 composer phpcs           # escaping, sanitisation, nonces, i18n, PHP 7.4+ compatibility
 composer lint            # php -l across every file
 ```
@@ -29,7 +30,11 @@ Two guards worth knowing about, because both encode mistakes that actually happe
 
 ### Releasing
 
-Push a version tag and `.github/workflows/deploy.yml` publishes that commit to WordPress.org SVN. It needs the `SVN_USERNAME` / `SVN_PASSWORD` repository secrets. **Do not release by hand** — 3.3.7 shipped to WordPress.org and was never committed to git, and 3.4.1 shipped while `master` still said 3.4.0. Releasing from a tag makes git the source of truth and removes the step where that drift occurred.
+Git is the source of truth. 3.3.7 shipped to WordPress.org and was never committed to git, and 3.4.1 shipped while `master` still said 3.4.0, so the release order is fixed: merge to `master`, `gh release create X <zip> --target master --latest` (zip built from `master`, no `v` prefix), and only then commit **that release zip's contents** to SVN trunk and `tags/X` in one revision. Never copy the repo root into SVN.
+
+The SVN step is manual for now. `.github/workflows/deploy.yml` runs a pre-flight on every tag push (assets current, versions agree, tag equals version), but its Publish job runs only when the repository variable `WPORG_SVN_DEPLOY` is `true` and the `SVN_USERNAME` / `SVN_PASSWORD` secrets exist. Neither is set, which keeps a tag push green instead of failing at the credentials step on every release.
+
+`.github/workflows/release-check.yml` ("WordPress.org matches git") runs daily. It rebuilds the version WordPress.org serves from its git tag and compares it file by file with the WordPress.org download and the GitHub release asset (`bin/verify-release.mjs`). A readme-only SVN edit, such as bumping `Tested up to` in a tag, fails it until the change is in git and released. Run it by hand after an SVN commit, once the WordPress.org zip has regenerated.
 
 PHP cross-version checks use **PHPCompatibility 10 (alpha)**. The stable 9.3.5 knows nothing after PHP 7.4, so it passed a PHP 8.1 behaviour change (`html_entity_decode()` default flags) that 10 caught. Move to 10.0 stable when it ships; the `@alpha` flags in `composer.json` are the only reason the alpha resolves. PHP_CodeSniffer stays on 3.x until WPCS supports 4.
 

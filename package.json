@@ -25,7 +25,8 @@
     "lint:php": "composer lint",
     "lint:phpcs": "composer phpcs",
     "package": "node bin/package.mjs",
-    "release:check": "npm run verify:assets && npm run lint:php && npm run package"
+    "release:check": "npm run verify:assets && npm run lint:php && npm run package",
+    "verify:release": "node bin/verify-release.mjs"
   },
   "devDependencies": {
     "clean-css": "^5.3.3",
