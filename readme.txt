@@ -4,7 +4,7 @@ Tags: fancybox, lightbox, images, photos, pictures
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.4.3
+Stable tag: 3.4.4
 License: GPLv3 or later
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -54,6 +54,8 @@ This plugin is developed and maintained by [Colorlib](https://colorlib.com/), wh
 If it is useful to you, a [review](https://wordpress.org/support/plugin/fancybox-for-wordpress/reviews/?filter=5) genuinely helps.
 
 == Changelog ==
+= 3.4.4 =
+Fixed: Content your own site opens in the lightbox from JavaScript, such as a login form loaded with `.fancyboxforwp({ type: 'ajax', src: ... })`, kept only its text since 3.4.3: form fields and styles were removed. The 3.4.3 security rules now apply where they were meant to, to what a link supplies itself through its `href` or `data-` attributes, and captions on links are still filtered. Thanks to David Anderson for the report.
 = 3.4.3 =
 Security: Fixed a stored cross-site scripting issue (CVE-2026-96571) where a crafted link in a comment could run script when opened in the lightbox. Video source, format and poster values are now escaped. Thanks to Yuto Hyakumoto and Wordfence for the responsible report.
 Security: Fixed a crafted link that could freeze the browser of everyone who loaded the page.
@@ -380,6 +382,9 @@ Fixed errors causes by WordPress SVN.
 
 
 == Upgrade Notice ==
+
+= 3.4.4 =
+Fixes forms and styles disappearing from content your own site opens in the lightbox from JavaScript, a regression in 3.4.3. The 3.4.3 security protections for links are unchanged.
 
 = 3.4.3 =
 Security release. Fixes a stored cross-site scripting issue and a page-freezing bug that could both be triggered through a link in a comment. Update as soon as possible.
