@@ -456,6 +456,23 @@ function mfbfw_is_enabled() {
 }
 
 /**
+ * Decodes a stored raw-JavaScript setting for output.
+ *
+ * The flags are PHP 8.1's defaults, passed explicitly. Before 8.1 the default was
+ * ENT_COMPAT, which left `&#039;` undecoded, so a custom script containing an
+ * apostrophe stored as an entity broke on PHP 7.4 and 8.0 while working on 8.1+.
+ *
+ * @since 3.4.5
+ *
+ * @param string $js Stored setting value.
+ * @return string
+ */
+function mfbfw_decode_js( $js ) {
+
+	return html_entity_decode( (string) $js, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401, 'UTF-8' );
+}
+
+/**
  * Path suffix for minified assets, unless SCRIPT_DEBUG asks for readable sources.
  *
  * @since 3.4.0
@@ -798,7 +815,7 @@ JS;
 JS;
 
 		case 'custom':
-			return "\t/* Custom Expression */\n\t" . html_entity_decode( $s['customExpression'] );
+			return "\t/* Custom Expression */\n\t" . mfbfw_decode_js( $s['customExpression'] );
 
 		case 'all':
 		default:
@@ -857,14 +874,14 @@ function mfbfw_build_options( array $s ) {
 
 	$callback = static function ( $key ) use ( $s, $callbacks_on ) {
 		if ( $callbacks_on && ! empty( $s[ $key ] ) ) {
-			return html_entity_decode( $s[ $key ] );
+			return mfbfw_decode_js( $s[ $key ] );
 		}
 
 		return 'function () {}';
 	};
 
 	if ( $callbacks_on && ! empty( $s['callbackOnComplete'] ) ) {
-		$after_show = html_entity_decode( $s['callbackOnComplete'] );
+		$after_show = mfbfw_decode_js( $s['callbackOnComplete'] );
 	} elseif ( mfbfw_is_on( 'zoomOnClick', $s ) ) {
 		/*
 		 * Namespaced and rebound each time, otherwise every slide stacked another
@@ -946,7 +963,7 @@ function mfbfw_build_inline_js( array $s ) {
 		: '';
 
 	$extra_calls = ( mfbfw_is_on( 'extraCallsEnable', $s ) && ! empty( $s['extraCallsData'] ) )
-		? "\t\t/* Extra Calls */\n\t\t" . html_entity_decode( $s['extraCallsData'] ) . "\n"
+		? "\t\t/* Extra Calls */\n\t\t" . mfbfw_decode_js( $s['extraCallsData'] ) . "\n"
 		: '';
 
 	// strtr() makes a single pass, so administrator-supplied code that happens to
