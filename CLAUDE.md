@@ -16,7 +16,8 @@ npm run verify:assets    # fail if a .min file is stale — this is what CI enfo
 npm run i18n             # regenerate .pot, .mo and .l10n.php (needs wp-cli on PATH)
 npm run package          # build build/fancybox-for-wordpress-<version>.zip
 npm run release:check    # verify:assets + composer lint + package
-composer phpcs           # escaping, sanitisation, nonces, i18n, PHP 7.4–8.5 compatibility
+npm run verify:release   # from a tag checkout: WordPress.org zip and GitHub release asset == the tag's build
+composer phpcs           # escaping, sanitisation, nonces, i18n, PHP 7.4+ compatibility
 composer lint            # php -l across every file
 ```
 
@@ -29,7 +30,15 @@ Two guards worth knowing about, because both encode mistakes that actually happe
 
 ### Releasing
 
-Push a version tag and `.github/workflows/deploy.yml` publishes that commit to WordPress.org SVN. It needs the `SVN_USERNAME` / `SVN_PASSWORD` repository secrets. **Do not release by hand** — 3.3.7 shipped to WordPress.org and was never committed to git, and 3.4.1 shipped while `master` still said 3.4.0. Releasing from a tag makes git the source of truth and removes the step where that drift occurred.
+Git is the source of truth. 3.3.7 shipped to WordPress.org and was never committed to git, and 3.4.1 shipped while `master` still said 3.4.0, so the release order is fixed: merge to `master`, `gh release create X <zip> --target master --latest` (zip built from `master`, no `v` prefix), and only then commit **that release zip's contents** to SVN trunk and `tags/X` in one revision. Never copy the repo root into SVN.
+
+The SVN step is manual for now. `.github/workflows/deploy.yml` runs a pre-flight on every tag push (assets current, versions agree, tag equals version), but its Publish job runs only when the repository variable `WPORG_SVN_DEPLOY` is `true` and the `SVN_USERNAME` / `SVN_PASSWORD` secrets exist. Neither is set, which keeps a tag push green instead of failing at the credentials step on every release.
+
+`.github/workflows/release-check.yml` ("WordPress.org matches git") runs daily. It rebuilds the version WordPress.org serves from its git tag and compares it file by file with the WordPress.org download and the GitHub release asset (`bin/verify-release.mjs`). A readme-only SVN edit, such as bumping `Tested up to` in a tag, fails it until the change is in git and released. Run it by hand after an SVN commit, once the WordPress.org zip has regenerated.
+
+PHP cross-version checks use **PHPCompatibility 10 (alpha)**. The stable 9.3.5 knows nothing after PHP 7.4, so it passed a PHP 8.1 behaviour change (`html_entity_decode()` default flags) that 10 caught. Move to 10.0 stable when it ships; the `@alpha` flags in `composer.json` are the only reason the alpha resolves. PHP_CodeSniffer stays on 3.x until WPCS supports 4.
+
+Dependabot (`.github/dependabot.yml`) opens weekly grouped PRs for npm, Composer and Actions. All of them are build tooling; the runtime libraries (DOMPurify, fancyBox, the jQuery UI stylesheet) are vendored files and must be updated by hand.
 
 `phpcs.xml.dist` deliberately runs a **subset** of the WordPress standard. The full `WordPress` ruleset reports 293 violations here, all of them whitespace, array alignment or missing docblocks, and zero security/i18n/compatibility problems. The rules kept are the ones that catch real defects; see the file's own `<description>` for how to adopt full formatting later.
 
@@ -113,7 +122,7 @@ Minified files ship by default; `SCRIPT_DEBUG` switches to the readable sources 
 | Source | Minified | Regenerate with |
 | --- | --- | --- |
 | `assets/js/jquery.fancybox.js` | `jquery.fancybox.min.js` | `npx terser@5 <src> --compress --mangle --comments '/^!\|licen[cs]e\|fancyBox v/i' -o <out>` |
-| `assets/css/fancybox.css` | `fancybox.min.css` | `npx clean-css-cli@5 -O2 -o <out> <src>` |
+| `assets/css/fancybox.css` | `fancybox.min.css` | `node bin/minify-css.mjs <src> <out>` (the clean-css library at level 2, byte-identical to `cleancss -O2`) |
 | `assets/js/purify.js` | `purify.min.js` | ship both dist files from `npm pack dompurify@<version>`, stripping the `sourceMappingURL` comments |
 
 After minifying, verify the namespace survived and the selector counts match:
@@ -139,7 +148,7 @@ Field markup follows a consistent pattern — an `.epsilon-toggle` block for boo
 
 Releases 3.3.4 – 3.4.0 were dominated by security fixes. The risky code is structural:
 
-- **Caption/title XSS.** DOMPurify (currently **3.4.17**, bundled) is a hard dependency of the `fancybox-for-wp` script handle. The generated `caption`, `afterLoad` and title-copy JS all route user HTML through `jQuery.fancyboxforwp.sanitize()`, which applies the `elementHtmlRules` allow-list and falls back to `jQuery("<div>").text(x).html()`. Do not go back to DOMPurify's plain `html` profile: it keeps `<style>`, form controls and `style=`, which a Contributor can reach through `data-caption`. **Never remove either path.** Keep DOMPurify current — 3.1.6 shipped for a year while vulnerable to CVE-2025-26791.
+- **Caption/title XSS.** DOMPurify (currently **3.5.0**, bundled) is a hard dependency of the `fancybox-for-wp` script handle. The generated `caption`, `afterLoad` and title-copy JS all route user HTML through `jQuery.fancyboxforwp.sanitize()`, which applies the `elementHtmlRules` allow-list and falls back to `jQuery("<div>").text(x).html()`. Do not go back to DOMPurify's plain `html` profile: it keeps `<style>`, form controls and `style=`, which a Contributor can reach through `data-caption`. **Never remove either path.** Keep DOMPurify current — 3.1.6 shipped for a year while vulnerable to CVE-2025-26791.
 - **Generated CSS is not escapable by `esc_html()`.** It only blocks `<`; a colour value can still close its declaration block. This is why colours go through `mfbfw_sanitize_hex_color()` and sizes through the `int` schema type. Never interpolate an unvalidated value into `mfbfw_build_css()`.
 - **Intentional raw-JS injection.** `customExpression`, `extraCallsData` and the five `callbackOn*` settings are echoed through `html_entity_decode()` unescaped. Deliberate feature, gated at save on `unfiltered_html` (`mfbfw_can_edit_scripts()`, because a multisite site administrator holds `manage_options`) and `wp_strip_all_tags()`. Don't "fix" it by escaping — that breaks the feature — but don't widen it either.
 - Every PHP file starts with `defined( 'ABSPATH' ) || exit;`. Keep that on new files.

@@ -7,8 +7,14 @@ name: Deploy to WordPress.org
 # said 3.4.0. Releasing from a tag makes git the source of truth and removes the
 # manual SVN step where that drift crept in.
 #
-# Requires two repository secrets: SVN_USERNAME and SVN_PASSWORD (a WordPress.org
-# account with commit access to the plugin).
+# The Publish job is opt-in. It runs only when the repository variable
+# WPORG_SVN_DEPLOY is `true` and needs two repository secrets, SVN_USERNAME and
+# SVN_PASSWORD (a WordPress.org account with commit access to the plugin).
+#
+# Until then releases go to SVN by hand from the GitHub release zip, and every tag
+# push still runs Pre-flight. Without the switch, each release turned this workflow
+# red at the credentials step, which taught everyone to ignore a red deploy. The
+# "WordPress.org matches git" workflow checks the published result either way.
 
 on:
   push:
@@ -29,10 +35,10 @@ jobs:
     name: Pre-flight
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: lts/*
           cache: npm
       - run: npm ci
 
@@ -54,14 +60,24 @@ jobs:
             exit 1
           fi
 
+      - name: Say how this tag reaches WordPress.org
+        if: startsWith(github.ref, 'refs/tags/') && vars.WPORG_SVN_DEPLOY != 'true'
+        run: |
+          {
+            echo "### Publishing is manual"
+            echo "WPORG_SVN_DEPLOY is not \`true\`, so this run does not publish to WordPress.org."
+            echo "Commit the GitHub release zip to SVN trunk and tags/${GITHUB_REF#refs/tags/}."
+            echo "The *WordPress.org matches git* workflow checks the result daily."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   deploy:
     name: Publish
     needs: verify
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/') && github.event_name == 'push'
+    if: startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' && vars.WPORG_SVN_DEPLOY == 'true'
     environment: wordpress-org
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Without this the run dies deep inside the SVN step with an authentication
       # error that does not say what is actually wrong.
