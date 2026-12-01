@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request supersedes the run for the previous one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   php-lint:
     name: PHP ${{ matrix.php }} syntax
@@ -18,26 +23,27 @@ jobs:
       matrix:
         # Floor is the plugin's "Requires PHP"; ceiling is the newest release, which
         # is where the PHP 8 breakage fixed in 3.4.0 would have shown up first.
-        php: [ '7.4', '8.0', '8.2', '8.4', '8.5' ]
+        # Behavioural differences between versions are phpcs's job (PHPCompatibility).
+        php: [ '7.4', '8.0', '8.2', '8.4', '8.5', '8.6' ]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
           coverage: none
       - name: Lint every PHP file
         run: |
-          find . -path ./vendor -prune -o -path ./node_modules -prune -o -name '*.php' -print \
+          find . -path ./vendor -prune -o -path ./node_modules -prune -o -path ./build -prune -o -name '*.php' -print \
             | xargs -n1 -P4 php -l
 
   phpcs:
     name: WordPress coding standards
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: '8.5'
           coverage: none
           tools: composer
       - run: composer install --prefer-dist --no-progress
@@ -47,10 +53,10 @@ jobs:
     name: Minified assets are current
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: lts/*
           cache: npm
       - run: npm ci
       # Catches the case where fancybox.css is edited but the .min is not rebuilt -
@@ -61,14 +67,14 @@ jobs:
     name: Package builds cleanly
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: lts/*
       # Also asserts the plugin header, FBFW_VERSION, readme Stable tag and
       # package.json all agree, and that no dev file leaked into the zip.
       - run: npm run package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: plugin-zip
           path: build/*.zip
@@ -81,10 +87,10 @@ jobs:
       # Lets the action post its findings as a PR comment.
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: lts/*
           cache: npm
       - run: npm ci
 

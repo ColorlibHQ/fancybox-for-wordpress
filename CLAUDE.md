@@ -33,6 +33,8 @@ Push a version tag and `.github/workflows/deploy.yml` publishes that commit to W
 
 PHP cross-version checks use **PHPCompatibility 10 (alpha)**. The stable 9.3.5 knows nothing after PHP 7.4, so it passed a PHP 8.1 behaviour change (`html_entity_decode()` default flags) that 10 caught. Move to 10.0 stable when it ships; the `@alpha` flags in `composer.json` are the only reason the alpha resolves. PHP_CodeSniffer stays on 3.x until WPCS supports 4.
 
+Dependabot (`.github/dependabot.yml`) opens weekly grouped PRs for npm, Composer and Actions. All of them are build tooling; the runtime libraries (DOMPurify, fancyBox, the jQuery UI stylesheet) are vendored files and must be updated by hand.
+
 `phpcs.xml.dist` deliberately runs a **subset** of the WordPress standard. The full `WordPress` ruleset reports 293 violations here, all of them whitespace, array alignment or missing docblocks, and zero security/i18n/compatibility problems. The rules kept are the ones that catch real defects; see the file's own `<description>` for how to adopt full formatting later.
 
 ## Development workflow

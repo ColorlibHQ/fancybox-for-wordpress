@@ -1,0 +1,28 @@
+# Weekly update PRs, one per ecosystem, so no dependency sits on a known
+# vulnerability or a deprecated version for long. All of these are build and CI
+# tooling: none of them ship in the plugin zip (see .distignore).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: [ '*' ]
+
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      composer:
+        patterns: [ '*' ]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: [ '*' ]
