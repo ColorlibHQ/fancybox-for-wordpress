@@ -78,7 +78,11 @@ async function unzipFrom( url, into, headers ) {
 	writeFileSync( zip, Buffer.from( await ( await get( url, headers ) ).arrayBuffer() ) );
 	execFileSync( 'unzip', [ '-q', zip, '-d', into ] );
 	rmSync( zip );
-	return hashTree( join( into, slug ) );
+	// The whole archive: a file beside the plugin directory does not belong there either.
+	return new Map( [ ...hashTree( into ) ].map( ( [ file, hash ] ) => [
+		file.startsWith( `${ slug }/` ) ? file.slice( slug.length + 1 ) : `../${ file }`,
+		hash,
+	] ) );
 }
 
 let version = process.argv[ 2 ];

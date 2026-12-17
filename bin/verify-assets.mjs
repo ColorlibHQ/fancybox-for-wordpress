@@ -6,6 +6,9 @@
  * readable sources under SCRIPT_DEBUG), so an edit to fancybox.css that forgets the
  * rebuild silently ships the old stylesheet to every visitor. This rebuilds each
  * pair into a temp file and byte-compares.
+ *
+ * DOMPurify is not built here. Both of its files must equal the npm release that
+ * package.json pins, apart from the sourceMappingURL comment.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -70,8 +73,19 @@ try {
 	rmSync( tmp, { recursive: true, force: true } );
 }
 
+const { version } = JSON.parse( readFileSync( 'node_modules/dompurify/package.json', 'utf8' ) );
+for ( const name of [ 'purify.js', 'purify.min.js' ] ) {
+	const upstream = readFileSync( `node_modules/dompurify/dist/${ name }`, 'utf8' ).replace( /^\/\/# sourceMappingURL=.*\n?/m, '' );
+	if ( readFileSync( `assets/js/${ name }`, 'utf8' ).trimEnd() === upstream.trimEnd() ) {
+		console.log( `  ok     assets/js/${ name } is DOMPurify ${ version }` );
+	} else {
+		console.error( `  STALE  assets/js/${ name } is not the DOMPurify ${ version } that package.json pins` );
+		failed++;
+	}
+}
+
 if ( failed ) {
 	console.error( `\n${ failed } asset(s) out of date.` );
 	process.exit( 1 );
 }
-console.log( '\nAll minified assets are current.' );
+console.log( '\nAll assets are current.' );

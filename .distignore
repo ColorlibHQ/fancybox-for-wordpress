@@ -19,6 +19,7 @@ build
 CLAUDE.md
 .claude
 bin
+tests
 package.json
 package-lock.json
 composer.json
