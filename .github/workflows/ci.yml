@@ -63,6 +63,19 @@ jobs:
       # the minified file is what actually ships to visitors.
       - run: npm run verify:assets
 
+  lightbox:
+    name: Lightbox behaviour in Chrome
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      # PHP and Google Chrome come with the runner image.
+      - run: npm test
+
   package:
     name: Package builds cleanly
     runs-on: ubuntu-latest

@@ -25,11 +25,15 @@
     "lint:php": "composer lint",
     "lint:phpcs": "composer phpcs",
     "package": "node bin/package.mjs",
-    "release:check": "npm run verify:assets && npm run lint:php && npm run package",
-    "verify:release": "node bin/verify-release.mjs"
+    "release:check": "npm run verify:assets && npm run lint:php && npm test && npm run package",
+    "verify:release": "node bin/verify-release.mjs",
+    "test": "node tests/lightbox.mjs"
   },
   "devDependencies": {
     "clean-css": "^5.3.3",
+    "dompurify": "3.5.0",
+    "jquery": "^3.8.0",
+    "puppeteer-core": "^26.3.0",
     "terser": "^5.51.4"
   }
 }
