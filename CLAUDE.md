@@ -6,16 +6,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `FancyBox for WordPress` — a WordPress.org plugin (slug `fancybox-for-wordpress`, text domain `mfbfw`) by Colorlib that wires fancyBox 3 into any WordPress site. Requires PHP 7.4+ / WP 5.6+.
 
-PHP/CSS/JS are edited directly rather than compiled, and there is no test suite. The tooling lives only in the [GitHub repo](https://github.com/ColorlibHQ/fancybox-for-wordpress) and is excluded from the distributed package, so it is absent from a working copy unzipped from WordPress.org.
+PHP/CSS/JS are edited directly rather than compiled. The tooling and the tests live only in the [GitHub repo](https://github.com/ColorlibHQ/fancybox-for-wordpress) and is excluded from the distributed package, so it is absent from a working copy unzipped from WordPress.org.
 
 ```bash
 npm install && composer install
 
 npm run build:assets     # regenerate the .min files (REQUIRED after editing a source asset)
-npm run verify:assets    # fail if a .min file is stale — this is what CI enforces
+npm run verify:assets    # fail if a .min file is stale or DOMPurify is not the pinned npm release — CI enforces this
+npm test                 # what links can and cannot make the lightbox do, in headless Chrome (no WordPress needed)
 npm run i18n             # regenerate .pot, .mo and .l10n.php (needs wp-cli on PATH)
 npm run package          # build build/fancybox-for-wordpress-<version>.zip
-npm run release:check    # verify:assets + composer lint + package
+npm run release:check    # verify:assets + composer lint + tests + package
 npm run verify:release   # from a tag checkout: WordPress.org zip and GitHub release asset == the tag's build
 composer phpcs           # escaping, sanitisation, nonces, i18n, PHP 7.4+ compatibility
 composer lint            # php -l across every file
@@ -38,7 +39,7 @@ The SVN step is manual for now. `.github/workflows/deploy.yml` runs a pre-flight
 
 PHP cross-version checks use **PHPCompatibility 10 (alpha)**. The stable 9.3.5 knows nothing after PHP 7.4, so it passed a PHP 8.1 behaviour change (`html_entity_decode()` default flags) that 10 caught. Move to 10.0 stable when it ships; the `@alpha` flags in `composer.json` are the only reason the alpha resolves. PHP_CodeSniffer stays on 3.x until WPCS supports 4.
 
-Dependabot (`.github/dependabot.yml`) opens weekly grouped PRs for npm, Composer and Actions. All of them are build tooling; the runtime libraries (DOMPurify, fancyBox, the jQuery UI stylesheet) are vendored files and must be updated by hand.
+Dependabot (`.github/dependabot.yml`) opens weekly grouped PRs for npm, Composer and Actions. All of them are build tooling; the runtime libraries (DOMPurify, fancyBox, the jQuery UI stylesheet) are vendored files and must be updated by hand. DOMPurify is also a dev dependency, pinned to the exact version that is bundled, so Dependabot reports new releases; its PR fails `verify:assets` until the two files are copied over.
 
 `phpcs.xml.dist` deliberately runs a **subset** of the WordPress standard. The full `WordPress` ruleset reports 293 violations here, all of them whitespace, array alignment or missing docblocks, and zero security/i18n/compatibility problems. The rules kept are the ones that catch real defects; see the file's own `<description>` for how to adopt full formatting later.
 
@@ -57,7 +58,7 @@ Settings live at **Settings → Fancybox for WP** (`options-general.php?page=fan
 
 ### Checking PHP diagnostics without WordPress
 
-There is no test suite, but the plugin can be loaded under plain PHP CLI against a stub of the ~60 WordPress functions it uses, which surfaces warnings/deprecations across settings states (fresh install, legacy option array, corrupted option row). This is how the PHP 8 defects fixed in 3.4.0 were found and verified — the scenarios that matter are *fresh front-end request* and *legacy option array on a front-end request*, because those are the paths where the settings array is least complete. Lint at minimum:
+`npm test` covers the browser side only (`tests/lightbox.mjs`, with the inline script from `tests/inline-js.php`; pass it a path to run it on another version, such as the last release). The PHP side has no suite, but the plugin can be loaded under plain PHP CLI against a stub of the ~60 WordPress functions it uses, which surfaces warnings/deprecations across settings states (fresh install, legacy option array, corrupted option row). This is how the PHP 8 defects fixed in 3.4.0 were found and verified — the scenarios that matter are *fresh front-end request* and *legacy option array on a front-end request*, because those are the paths where the settings array is least complete. Lint at minimum:
 
 ```bash
 find . -name "*.php" -exec php -l {} \;
@@ -113,7 +114,9 @@ Scalar options are `wp_json_encode()`d rather than interpolated by hand; functio
 
 **Upgrading the library means re-applying that rename and the security patches below**, then regenerating `jquery.fancybox.min.js`.
 
-The file also carries security changes that upstream does not have (CVE-2026-96571, 3.4.3). Anything read from a link is untrusted, because comment authors control `href` and post authors control `data-*`. Options passed in JavaScript are the site's own and stay trusted: since 3.4.4 an element-opened slide carries two flags, `untrusted` for everything read from the element (captions, thumbs, download link) and `untrustedContent`, set only when its `src` came from `data-src` or `href`. HTML, Ajax and inline content follow `untrustedContent`, so `.fancyboxforwp({ src: ... })` on a site's own element can open a form again (issue #116). `pickElementOptions()` allow-lists per-link options, `isSafeUrl()` refuses unsafe schemes, `sanitizeHtml()` applies the `elementHtmlRules` allow-list to captions and HTML or Ajax slides, `getInlineContent()` never parses HTML, `isForeignFrame()` stops a URL hash auto-opening another site's page, video template values are escaped, and thumbnails are built through the DOM. Do not add a template, `parentEl` or `media`-style option to `elementOptionTypes`.
+The file also carries security changes that upstream does not have (CVE-2026-96571, 3.4.3). Anything read from a link is untrusted, because comment authors control `href` and post authors control `data-*`. Options passed in JavaScript are the site's own and stay trusted: since 3.4.4 an element-opened slide carries two flags, `untrusted` for everything read from the element (captions, thumbs, download link) and `untrustedContent`, set only when its `src` came from `data-src` or `href`. HTML, Ajax and inline content follow `untrustedContent`, so `.fancyboxforwp({ src: ... })` on a site's own element can open a form again (issue #116). `pickElementOptions()` allow-lists per-link options, `isSafeUrl()` refuses unsafe schemes, `sanitizeHtml()` applies the `elementHtmlRules` allow-list to captions and HTML or Ajax slides, `getInlineContent()` never parses HTML, `isHeldBack()` stops a URL hash opening another site's page, video template values are escaped, and thumbnails are built through the DOM. Do not add a template, `parentEl` or `media`-style option to `elementOptionTypes`.
+
+Two rules since 3.4.6. **What may open is decided from the item, never from the link that led to it**: until then `triggerFromUrl()` checked the link the hash names, and a nested element, a trigger link, a gallery name with a backslash, a video that ended and the mouse wheel all reached a different item. An instance opened by the hash now carries `openedByUrl` until the first click, tap or key press inside it, and `isHeldBack( pos )` is asked before the first item and in `jumpTo()`. **No pattern that runs on a link may match "the rest of the URL" before `$`**: unanchored, that is quadratic, and one 300 KB `href` froze the page for seconds. End the pattern at the `?` or `#` instead (`mfbfw_extension_test_js()` in PHP, lookaheads in `addContent()`), or cap the length as the provider matchers do.
 
 ### Assets
 
@@ -123,7 +126,7 @@ Minified files ship by default; `SCRIPT_DEBUG` switches to the readable sources 
 | --- | --- | --- |
 | `assets/js/jquery.fancybox.js` | `jquery.fancybox.min.js` | `npx terser@5 <src> --compress --mangle --comments '/^!\|licen[cs]e\|fancyBox v/i' -o <out>` |
 | `assets/css/fancybox.css` | `fancybox.min.css` | `node bin/minify-css.mjs <src> <out>` (the clean-css library at level 2, byte-identical to `cleancss -O2`) |
-| `assets/js/purify.js` | `purify.min.js` | ship both dist files from `npm pack dompurify@<version>`, stripping the `sourceMappingURL` comments |
+| `assets/js/purify.js` | `purify.min.js` | set the exact version in `package.json`, `npm install`, then copy both files from `node_modules/dompurify/dist`, stripping the `sourceMappingURL` comments |
 
 After minifying, verify the namespace survived and the selector counts match:
 
