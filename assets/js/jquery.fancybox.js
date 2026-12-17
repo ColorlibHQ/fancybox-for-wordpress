@@ -829,15 +829,17 @@
         src = obj.src || "";
 
         if (!type && src) {
-          if ((found = src.match(/\.(mp4|mov|ogv|webm)((\?|#).*)?$/i))) {
+          // Nothing may follow the lookahead: matching the rest of the URL as well took
+          // seconds on a long link that repeats its extension.
+          if ((found = src.match(/\.(mp4|mov|ogv|webm)(?=[?#]|$)/i))) {
             type = "video";
 
             if (!obj.opts.video.format) {
               obj.opts.video.format = "video/" + (found[1] === "ogv" ? "ogg" : found[1]);
             }
-          } else if (src.match(/(^data:image\/[a-z0-9+\/=]*,)|(\.(jp(e|g|eg)|gif|png|bmp|webp|svg|ico)((\?|#).*)?$)/i)) {
+          } else if (src.match(/(^data:image\/[a-z0-9+\/=]*,)|(\.(jp(e|g|eg)|gif|png|bmp|webp|svg|ico)(?=[?#]|$))/i)) {
             type = "image";
-          } else if (src.match(pdfUrl)) {
+          } else if (src.match(/\.pdf(?=[?#]|$)/i)) {
             type = "iframe";
             obj = $.extend(true, obj, {
               contentType: "pdf",
@@ -3732,7 +3734,9 @@
       paramObj,
       provider;
 
-    media = $.extend(true, {}, defaults, item.opts.media);
+    // Links are only compared with the known providers at a sensible length: the map
+    // pattern takes seconds on a long one.
+    media = item.untrustedContent && url.length > 2048 ? {} : $.extend(true, {}, defaults, item.opts.media);
 
     // Look for any matching media type
     $.each(media, function (providerName, providerOpts) {
@@ -3759,7 +3763,10 @@
           var p = urlParams[m].split("=", 2);
 
           if (p.length == 2) {
-            paramObj[p[0]] = decodeURIComponent(p[1].replace(/\+/g, " "));
+            // A stray percent sign must not keep the whole gallery from opening
+            try {
+              paramObj[p[0]] = decodeURIComponent(p[1].replace(/\+/g, " "));
+            } catch (ignore) {}
           }
         }
       }

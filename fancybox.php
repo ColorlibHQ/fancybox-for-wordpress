@@ -730,9 +730,7 @@ JS,
  *
  * Smilies and emoji are the only images an anonymous commenter can place inside a
  * link, and an avatar's link can be the commenter's own URL, so none of them may
- * enrol a link. The query group is `?` rather than `*`: `[^/]*` already consumes any
- * further question marks, and the starred form backtracked exponentially, letting a
- * single crafted link freeze the browser of everyone who loaded the page.
+ * enrol a link.
  *
  * @since 3.4.0
  *
@@ -745,11 +743,25 @@ function mfbfw_thumbnail_selector_js( array $s ) {
 		? 'jpe?g|png|gif|mp4|webp|bmp'
 		: 'jpe?g|png|gif|mp4|webp|bmp|pdf';
 
-	return sprintf(
-		'jQuery("a:has(img)").not(".nolightbox").not(".envira-gallery-link").not(".ngg-simplelightbox").filter(function () {'
-		. ' return jQuery(this).find("img").not(".wp-smiley,.emoji,.avatar").length > 0 && /\.(%s)(\?[^/]*)?$/i.test(jQuery(this).attr("href")); })',
-		$extensions
-	);
+	return 'jQuery("a:has(img)").not(".nolightbox").not(".envira-gallery-link").not(".ngg-simplelightbox").filter(function () {'
+		. ' return jQuery(this).find("img").not(".wp-smiley,.emoji,.avatar").length > 0 && ' . mfbfw_extension_test_js( $extensions ) . '; })';
+}
+
+/**
+ * JavaScript that tests whether the link in `this` points to a file of these types.
+ *
+ * Only the part after the last slash is tested, and the pattern ends at the question
+ * mark. Matching the rest of the link too froze the browser of everyone who loaded
+ * the page, on one long link that repeats its extension.
+ *
+ * @since 3.4.6
+ *
+ * @param string $extensions File extensions, as a regular expression alternation.
+ * @return string
+ */
+function mfbfw_extension_test_js( $extensions ) {
+
+	return '/\.(' . $extensions . ')(\?|$)/i.test((jQuery(this).attr("href") || "").split("/").pop())';
 }
 
 /**
@@ -1001,7 +1013,7 @@ __FBFW_ASSIGNMENTS__
 
 			// Anything that is not an image, video or PDF opens in an iframe.
 			var iframeLinks = jQuery('.fancyboxforwp').filter(function () {
-				return !/\.(jpe?g|png|gif|mp4|webp|bmp|pdf)(\?[^/]*)?$/i.test(jQuery(this).attr('href'));
+				return !__FBFW_IS_FILE__;
 			}).filter(function () {
 				return !/vimeo|youtube/i.test(jQuery(this).attr('href'));
 			});
@@ -1055,6 +1067,7 @@ JS,
 			'__FBFW_ASSIGNMENTS__'  => $assignments,
 			'__FBFW_ARIA_LABEL__'   => wp_json_encode( __( 'Image lightbox', 'fancybox-for-wordpress' ) ),
 			'__FBFW_THUMBNAILS__'   => mfbfw_thumbnail_selector_js( $s ),
+			'__FBFW_IS_FILE__'      => mfbfw_extension_test_js( 'jpe?g|png|gif|mp4|webp|bmp|pdf' ),
 			'__FBFW_GALLERY__'      => mfbfw_gallery_js( $s ),
 			'__FBFW_EXTRA_CALLS__'  => $extra_calls,
 		)
