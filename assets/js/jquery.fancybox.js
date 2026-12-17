@@ -75,8 +75,8 @@
     wheel: "boolean"
   };
 
-  // How a URL is recognised as a PDF, which opens in an iframe.
-  var pdfUrl = /\.(pdf)((\?|#).*)?$/i;
+  // True while a URL fragment, not the visitor, is clicking a link.
+  var clickedByUrl = false;
 
   function pickElementOptions(data) {
     var picked = {};
@@ -98,6 +98,14 @@
     link.href = url;
 
     return /^https?:$/i.test(link.protocol) || /^data:image\/(png|jpe?g|gif|webp|bmp|avif)[;,]/i.test(link.href);
+  }
+
+  function isForeignUrl(url) {
+    var link = document.createElement("a");
+
+    link.href = url;
+
+    return link.host !== window.location.host;
   }
 
   function escapeAttr(value) {
@@ -638,6 +646,9 @@
 
     self.firstRun = true;
 
+    // Opened by a URL, and the visitor has not touched the lightbox since
+    self.openedByUrl = clickedByUrl;
+
     // All group items
     self.group = [];
 
@@ -647,7 +658,7 @@
     // Create group elements
     self.addContent(content);
 
-    if (!self.group.length) {
+    if (!self.group.length || self.isHeldBack(self.currIndex)) {
       return;
     }
 
@@ -723,6 +734,16 @@
         self.$refs[item] = $container.find(".fancybox-" + item);
       });
 
+      // The first click, tap or key press makes a lightbox that a URL opened the
+      // visitor's own. Capturing, because the buttons stop the event from bubbling.
+      if (self.openedByUrl) {
+        $.each(["mousedown", "touchstart", "click", "keydown"], function (i, name) {
+          $container[0].addEventListener(name, function () {
+            self.openedByUrl = false;
+          }, true);
+        });
+      }
+
       self.trigger("onInit");
 
       // Enable events, deactive previous instances
@@ -730,6 +751,20 @@
 
       // Build slides, load and reveal content
       self.jumpTo(self.currIndex);
+    },
+
+    // Is this item another site's page, in a lightbox that only a URL has opened?
+    // A crafted URL must not be able to put such a page in front of the visitor. It
+    // is the item itself that counts, not the link the URL names: the two can differ,
+    // and a video or the mouse wheel can move on to the next item. Videos and maps
+    // from the known providers are fine. (WordPress plugin addition)
+    // ===============================================================================
+
+    isHeldBack: function (pos) {
+      var len = this.group.length,
+        item = this.group[((pos % len) + len) % len];
+
+      return this.openedByUrl && item.type === "iframe" && item.untrustedContent && !item.contentSource && isForeignUrl(item.src);
     },
 
     // Simple i18n support - replaces object keys found in template
@@ -1182,6 +1217,10 @@
       loop = self.current ? self.current.opts.loop : self.opts.loop;
 
       if (!loop && (pos < 0 || pos >= groupLen)) {
+        return false;
+      }
+
+      if (self.isHeldBack(pos)) {
         return false;
       }
 
@@ -3206,16 +3245,15 @@
     // generated caption callbacks go through this as well.
     sanitize: sanitizeHtml,
 
-    // Would this link show a page from another site in a frame? (WordPress plugin addition)
-    isForeignFrame: function ($el) {
-      var data = $el.data() || {},
-        opts = $.extend(pickElementOptions(data), pickElementOptions(data.options || {})),
-        src = opts.src || $el.attr("href") || "",
-        link = document.createElement("a");
+    // Click a link on behalf of the URL. (WordPress plugin addition)
+    clickFromUrl: function ($el) {
+      clickedByUrl = true;
 
-      link.href = src;
-
-      return (opts.type === "iframe" || (!opts.type && pdfUrl.test(src))) && link.host !== window.location.host;
+      try {
+        $el.trigger("focus").trigger("click.fb-start");
+      } finally {
+        clickedByUrl = false;
+      }
     },
 
     // Get current instance and execute a command.
@@ -3486,6 +3524,14 @@
     }
   };
 
+  // Links of one gallery. Names are compared, not put into a selector: they come from
+  // the page, and there a quote is an error and a backslash can name another gallery.
+  function inGallery($links, name) {
+    return $links.filter(function () {
+      return $(this).attr("data-fancybox") === name;
+    });
+  }
+
   // Default click handler for "fancyboxed" links
   // ============================================
 
@@ -3524,7 +3570,7 @@
 
       if (value) {
         items = e.data ? e.data.items : [];
-        items = items.length ? items.filter('[data-fancybox="' + value + '"]') : $('[data-fancybox="' + value + '"]');
+        items = inGallery(items.length ? items : $("[data-fancybox]"), value);
       } else {
         items = [$target];
       }
@@ -3581,7 +3627,7 @@
   // =========================
 
   $D.on("click.fb-start", "[data-fancybox-trigger]", function (e) {
-    $('[data-fancybox="' + $(this).attr("data-fancybox-trigger") + '"]')
+    inGallery($("[data-fancybox]"), $(this).attr("data-fancybox-trigger"))
       .eq($(this).attr("data-fancybox-index") || 0)
       .trigger("click.fb-start", {
         $trigger: $(this)
@@ -5630,17 +5676,9 @@
   // Trigger click evnt on links to open new fancyBox instance
   function triggerFromUrl(url) {
     if (url.gallery !== "") {
-      var $target = $("[data-fancybox='" + $.escapeSelector(url.gallery) + "']").eq(url.index - 1);
-
-      // A crafted URL must not be able to put another site's page in front of the
-      // visitor without a click. The link still opens normally when it is clicked.
-      if ($target.length && $.fancyboxforwp.isForeignFrame($target)) {
-        return;
-      }
-
       // If we can find element matching 'data-fancybox' atribute,
       // then triggering click event should start fancyBox
-      $target.focus().trigger("click.fb-start");
+      $.fancyboxforwp.clickFromUrl($("[data-fancybox='" + $.escapeSelector(url.gallery) + "']").eq(url.index - 1));
     }
   }
 
@@ -5678,7 +5716,7 @@
         gallery = getGalleryID(instance);
 
         // Make sure gallery start index matches index from hash
-        if (gallery && url.gallery && gallery == url.gallery) {
+        if (gallery && url.gallery && gallery == url.gallery && !instance.isHeldBack(url.index - 1)) {
           instance.currIndex = url.index - 1;
         }
       },
