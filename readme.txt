@@ -4,7 +4,7 @@ Tags: fancybox, lightbox, images, photos, pictures
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.4.5
+Stable tag: 3.4.6
 License: GPLv3 or later
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -54,6 +54,12 @@ This plugin is developed and maintained by [Colorlib](https://colorlib.com/), wh
 If it is useful to you, a [review](https://wordpress.org/support/plugin/fancybox-for-wordpress/reviews/?filter=5) genuinely helps.
 
 == Changelog ==
+= 3.4.6 =
+Security: A crafted URL could still open another site's page in the lightbox without a click, for example through a link inside another link, or when a video ended and the lightbox moved on to the next item. The lightbox now checks the item it is about to show, and waits for the visitor's first click, tap or key press before it shows such a page. This includes links that your own script opens with `type: 'iframe'`. To open another site's page from a URL on purpose, pass its address as `src` in JavaScript.
+Security: One very long link in a post could freeze the browser of everyone who viewed the page or opened its gallery.
+Fixed: A YouTube, Vimeo or Google Maps link with a stray percent sign kept its whole gallery from opening.
+Fixed: Links did not open when their gallery name (`data-fancybox`) contained a quote.
+
 = 3.4.5 =
 Security: Updated DOMPurify, which filters captions and link content, to 3.5.0 for its latest security fixes.
 Fixed: On PHP 7.4 and 8.0, an apostrophe saved as `&#039;` in the custom JavaScript settings (custom expression, extra calls, callbacks) stayed encoded and broke the script. These settings now behave the same on every PHP version.
@@ -386,6 +392,9 @@ Fixed errors causes by WordPress SVN.
 
 
 == Upgrade Notice ==
+
+= 3.4.6 =
+Security release. A crafted URL could open another site's page in the lightbox without a click, and one long link in a post could freeze the page. Normal galleries work as before.
 
 = 3.4.5 =
 Updates DOMPurify to 3.5.0 for its latest security fixes, and fixes custom JavaScript settings containing apostrophes on PHP 7.4 and 8.0.
